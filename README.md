@@ -33,4 +33,6 @@ Tanpa kunci, pencarian jurnal Crossref dan DOAJ, upload PDF, pratinjau sampul, d
 - Pencarian jurnal memakai API terbuka Crossref dan DOAJ langsung dari browser.
 - Upload PDF dibaca di browser memakai pdf.js dari CDN.
 - File Word dibuat di browser sebagai paket .docx berisi sampul, daftar isi, isi bab, catatan kaki, dan nomor halaman.
+- Pilihan "Sertakan ayat Al-Quran dan hadis" aktif secara bawaan untuk gaya PAI: AI menyisipkan ayat dan hadis relevan di BAB I dan BAB II lengkap teks Arab, terjemahan, dan sumbernya. Teks Arab tampil kanan ke kiri di pratinjau dan Word, sumbernya menjadi catatan kaki pada gaya Footnote dan Turabian.
+- Gaya sitasi bisa dipilih: Footnote (catatan kaki biasa, bawaan), Turabian (catatan kaki dan bibliografi Turabian), APA (sitasi dalam teks penulis, tahun dan daftar pustaka APA), atau Bodynote (sitasi dalam teks penulis tahun: halaman, tanpa catatan kaki). Pilihan mengatur prompt AI, pratinjau, daftar pustaka, dan file Word.
 - Periksa lagi isi, sitasi, dan daftar pustaka sebelum makalah dikumpulkan.

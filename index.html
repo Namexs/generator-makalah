@@ -53,6 +53,18 @@
     <label>Gaya penulisan
       <select id="gaya"><option value="PAI">PAI</option><option value="akademik umum">Akademik umum</option></select>
     </label>
+    <label>Gaya sitasi
+      <select id="gayaSitasi">
+        <option value="footnote" selected>Footnote (catatan kaki)</option>
+        <option value="apa">APA (dalam teks)</option>
+        <option value="turabian">Turabian (catatan kaki)</option>
+        <option value="bodynote">Bodynote (dalam teks)</option>
+      </select>
+    </label>
+    <label class="check wide"><input type="checkbox" id="sertakanDalil" checked>
+      <span>Sertakan ayat Al-Quran dan hadis
+      <small>AI menyisipkan ayat dan hadis yang relevan di BAB I dan BAB II, lengkap teks Arab, terjemahan, dan sumbernya sebagai catatan kaki. Aktif otomatis untuk gaya PAI, matikan bila tidak diperlukan.</small></span>
+    </label>
     <label>Fakultas<input id="fakultas" value="Fakultas Tarbiyah dan Keguruan"></label>
     <label>Program studi<input id="prodi" value="Pendidikan Agama Islam"></label>
     <label>Institusi<input id="institusi" value="Institut Madani Nusantara Sukabumi"></label>
@@ -107,6 +119,7 @@
     <label class="wide">Judul<input id="refJudul" placeholder="Judul artikel, skripsi, atau buku"></label>
     <label>Tahun<input id="refTahun" type="number" placeholder="2024"></label>
     <label>Jurnal, penerbit, atau universitas<input id="refSumber" placeholder="Nama jurnal atau penerbit"></label>
+    <label>Halaman<input id="refHalaman" placeholder="Contoh: 23"></label>
     <label class="wide">DOI atau URL<input id="refUrl" placeholder="https://doi.org/..."></label>
   </div>
   <button class="btn" id="addRef" type="button">Tambah referensi</button>

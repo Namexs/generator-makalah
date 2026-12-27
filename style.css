@@ -43,6 +43,11 @@ input:focus,textarea:focus,select:focus{outline:2px solid #145c46;outline-offset
 .badge{display:inline-block;background:#e7f0eb;color:#145c46;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;margin-right:6px}
 .section-out{border-top:1px solid #e2ddd2;padding-top:14px;margin-top:16px}
 .section-out h3{font-family:"Times New Roman",serif;text-align:center;text-transform:uppercase}
+.check{flex-direction:row;align-items:flex-start;gap:10px;border:1px solid #e2ddd2;border-radius:12px;padding:12px;background:#fffdf8}
+.check input[type=checkbox]{width:auto;margin-top:3px;flex:none}
+.check small{display:block;font-weight:400;color:#5b665f;line-height:1.5;margin-top:2px}
 .section-out .body{font-family:"Times New Roman",serif;font-size:17px;line-height:1.6;text-align:justify;white-space:pre-wrap}
+.section-out .arab{font-family:"Traditional Arabic","Amiri","Scheherazade New",serif;font-size:22px;line-height:2;text-align:right;direction:rtl;unicode-bidi:isolate;margin:10px 0;padding:4px 14px;border-right:3px solid #145c46;background:#fbf9f3}
+.section-out sup.dalil-src,.section-out sup.ref-src{font-size:12px;color:#145c46}
 footer{text-align:center;color:#5b665f;font-size:13px}
 @media(max-width:640px){.grid{grid-template-columns:1fr}.logo-box{flex-direction:column;align-items:flex-start}.cover{padding:8% 7% 6%}}

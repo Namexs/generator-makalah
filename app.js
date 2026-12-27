@@ -11,7 +11,8 @@ function formData() {
     judul: $("judul").value.trim(), matkul: $("matkul").value.trim(), dosen: $("dosen").value.trim(),
     penyusun: $("penyusun").value.split("\n").map(s => s.trim()).filter(Boolean),
     nim: $("nim").value.trim(), halaman: Math.min(30, Math.max(5, parseInt($("halaman").value) || 12)),
-    gaya: $("gaya").value, fakultas: $("fakultas").value.trim(), prodi: $("prodi").value.trim(),
+    gaya: $("gaya").value, dalil: $("sertakanDalil").checked, sitasi: $("gayaSitasi").value,
+    fakultas: $("fakultas").value.trim(), prodi: $("prodi").value.trim(),
     institusi: $("institusi").value.trim(), kota: $("kota").value.trim(), tahun: $("tahun").value.trim(),
     alamat: $("alamat").value.trim(), telepon: $("telepon").value.trim(),
     website: $("website").value.trim(), email: $("email").value.trim()
@@ -32,6 +33,13 @@ function renderCover() {
 }
 ["judul","matkul","dosen","penyusun","nim","fakultas","prodi","institusi","kota","tahun","alamat","telepon","website","email"]
   .forEach(id => $(id).addEventListener("input", renderCover));
+// Ayat dan hadis aktif secara bawaan untuk gaya PAI, user tetap bisa mengubahnya sendiri
+$("gaya").addEventListener("change", () => { $("sertakanDalil").checked = $("gaya").value === "PAI"; });
+$("gayaSitasi").addEventListener("change", () => {
+  const dp = sections.find(s => s.judul === "Daftar Pustaka");
+  if (dp) dp.isi = buildPustakaText(chosenRefs(), dalilSources(sections), formData().sitasi, formData().dalil);
+  if (sections.length) renderOutput();
+});
 
 $("logoInput").addEventListener("change", async e => {
   const file = e.target.files[0]; if (!file) return;
@@ -93,6 +101,41 @@ async function gemini(prompt, maxTokens) {
 
 /* ---------- Referensi ---------- */
 function refLabel(r) { return [r.penulis, r.tahun ? "(" + r.tahun + ")" : "", r.judul, r.sumber, r.url].filter(Boolean).join(". "); }
+/* ---------- Gaya sitasi: footnote, APA, Turabian, bodynote ---------- */
+function penulisSingkat(r) {
+  const pertama = String(r.penulis || "").split(/,| dan | & /)[0].trim();
+  if (!pertama) return "Anonim";
+  const kata = pertama.split(/\s+/);
+  return kata[kata.length - 1];
+}
+function sitasiDalamTeks(r, gaya, halaman) {
+  const hlm = halaman || r.halaman || "";
+  if (gaya === "apa") return "(" + penulisSingkat(r) + (r.tahun ? ", " + r.tahun : "") + (hlm ? ", hlm. " + hlm : "") + ")";
+  return "(" + penulisSingkat(r) + (r.tahun ? " " + r.tahun : "") + (hlm ? ": " + hlm : "") + ")"; // bodynote
+}
+function formatPustakaRef(r, gaya) {
+  if (gaya === "apa") return [r.penulis, r.tahun ? "(" + r.tahun + ")" : "", r.judul, r.sumber, r.url].filter(Boolean).join(". ") + ".";
+  if (gaya === "bodynote") return [r.penulis, r.tahun, r.judul, r.sumber, r.url].filter(Boolean).join(". ") + ".";
+  // Turabian dan footnote: bibliografi penulis, judul, sumber, tahun
+  return [r.penulis, r.judul, [r.sumber, r.tahun].filter(Boolean).join(", "), r.url].filter(Boolean).join(". ") + ".";
+}
+function formatCatatanKaki(r, gaya, halaman) {
+  const hlm = halaman || r.halaman || "";
+  if (gaya === "turabian") {
+    return [r.penulis, r.judul, [r.sumber, r.tahun].filter(Boolean).join(", ")].filter(Boolean).join(", ")
+      + (hlm ? ", " + hlm : "") + (r.url ? ", " + r.url : "") + ".";
+  }
+  return refLabel(r) + (hlm ? ", hlm. " + hlm : "") + ".";
+}
+function gayaCatatanKaki(gaya) { return gaya === "footnote" || gaya === "turabian"; }
+function buildPustakaText(refs, dalilList, gaya, sertakanDalil) {
+  const pustaka = refs.map(r => formatPustakaRef(r, gaya));
+  if (sertakanDalil) (dalilList || []).forEach(s => {
+    if (/^QS\./i.test(s)) { if (!pustaka.some(p => /Al-Qur/i.test(p))) pustaka.push("Al-Qur'an al-Karim."); }
+    else pustaka.push(s + ".");
+  });
+  return pustaka.length ? pustaka.sort().join("\n") : "Belum ada referensi terpilih.";
+}
 function renderRefs() {
   const box = $("refList");
   if (!references.length) { box.innerHTML = '<p class="hint">Belum ada referensi. Cari jurnal atau tambah manual dulu.</p>'; return; }
@@ -116,8 +159,9 @@ $("addRef").addEventListener("click", () => {
   const judul = $("refJudul").value.trim();
   if (!judul) return alert("Judul referensi wajib diisi.");
   addReference({ jenis: $("refJenis").value, penulis: $("refPenulis").value.trim(), judul,
-    tahun: $("refTahun").value.trim(), sumber: $("refSumber").value.trim(), url: $("refUrl").value.trim() });
-  ["refPenulis","refJudul","refTahun","refSumber","refUrl"].forEach(id => $(id).value = "");
+    tahun: $("refTahun").value.trim(), sumber: $("refSumber").value.trim(), url: $("refUrl").value.trim(),
+    halaman: $("refHalaman").value.trim() });
+  ["refPenulis","refJudul","refTahun","refSumber","refUrl","refHalaman"].forEach(id => $(id).value = "");
 });
 
 async function searchJournals(q) {
@@ -202,10 +246,46 @@ function refPromptList() {
   if (!refs.length) return "Tidak ada referensi pilihan. Jangan membuat sitasi atau daftar pustaka karangan.";
   return refs.map((r, i) => `[${i + 1}] ${r.jenis}: ${refLabel(r)}${r.ringkasan ? " Ringkasan isi: " + r.ringkasan : ""}`).join("\n");
 }
+function isiToHtml(isi) {
+  // Blok [AYAT]/[HADIS] tampil sebagai teks Arab kanan ke kiri.
+  // Penanda sitasi tampil sesuai gaya: catatan kaki jadi sup, APA/bodynote jadi sitasi dalam teks.
+  const gaya = formData().sitasi; const refs = chosenRefs();
+  return esc(isi)
+    .replace(/\[(AYAT|HADIS)\]\s*\n?([\s\S]*?)\n?\s*\[\/\1\]/g, (m, jenis, teks) =>
+      `<div class="arab" dir="rtl" lang="ar" data-dalil="${jenis}">${teks.trim()}</div>`)
+    .replace(/\[\^dalil:([^\n]+?)\](?=\s|$)/g, (m, sumber) =>
+      gayaCatatanKaki(gaya) ? `<sup class="dalil-src" data-sumber="${sumber}">[${sumber}]</sup>`
+        : `<span class="dalil-src" data-sumber="${sumber}" hidden></span>`)
+    .replace(/\[\^(\d+)(?::([^\]]+))?\]/g, (m, n, hlm) => {
+      const r = refs[Number(n) - 1];
+      if (!r) return "";
+      return gayaCatatanKaki(gaya)
+        ? `<sup class="ref-src" data-ref="${n}" data-halaman="${hlm || ""}">[${n}]</sup>`
+        : `<span class="ref-src" data-ref="${n}" data-halaman="${hlm || ""}">${esc(sitasiDalamTeks(r, gaya, hlm))}</span>`;
+    });
+}
+function htmlToIsi(el) {
+  // Kembalikan pratinjau yang diedit user ke format penanda, supaya catatan kaki Word tetap terbentuk
+  let out = "";
+  el.childNodes.forEach(node => {
+    if (node.nodeType === 3) out += node.textContent;
+    else if (node.classList && node.classList.contains("arab")) out += "\n[" + (node.dataset.dalil || "AYAT") + "]\n" + node.innerText.trim() + "\n[/" + (node.dataset.dalil || "AYAT") + "]\n";
+    else if (node.classList && node.classList.contains("dalil-src")) out += "[^dalil:" + (node.dataset.sumber || node.innerText.replace(/^\[|\]$/g, "")) + "]";
+    else if (node.classList && node.classList.contains("ref-src")) out += "[^" + node.dataset.ref + (node.dataset.halaman ? ":" + node.dataset.halaman : "") + "]";
+    else if (node.tagName === "BR") out += "\n";
+    else out += node.innerText;
+  });
+  return out.replace(/\n{3,}/g, "\n\n").trim();
+}
 function renderOutput() {
   $("output").innerHTML = sections.map((s, i) =>
-    `<div class="section-out"><h3>${esc(s.judul)}</h3><div class="body" contenteditable="true" data-sec="${i}">${esc(s.isi)}</div></div>`).join("");
-  $("output").querySelectorAll("[data-sec]").forEach(el => el.addEventListener("input", () => { sections[Number(el.dataset.sec)].isi = el.innerText; }));
+    `<div class="section-out"><h3>${esc(s.judul)}</h3><div class="body" contenteditable="true" data-sec="${i}">${isiToHtml(s.isi)}</div></div>`).join("");
+  $("output").querySelectorAll("[data-sec]").forEach(el => el.addEventListener("input", () => { sections[Number(el.dataset.sec)].isi = htmlToIsi(el); }));
+}
+function dalilSources(secs) {
+  const seen = new Set(); const out = [];
+  secs.forEach(s => { const re = /\[\^dalil:([^\n]+?)\](?=\s|$)/g; let m; while ((m = re.exec(s.isi))) { const k = m[1].trim(); if (!seen.has(k)) { seen.add(k); out.push(k); } } });
+  return out;
 }
 $("btnGenerate").addEventListener("click", async () => {
   const f = formData(); const st = $("genStatus");
@@ -213,11 +293,34 @@ $("btnGenerate").addEventListener("click", async () => {
   if (!getKey()) { $("settingsPanel").hidden = false; $("settingsPanel").scrollIntoView({ behavior: "smooth" }); st.textContent = "Isi kunci API Gemini dulu di panel Kunci API di atas."; st.className = "status error"; return; }
   const btn = $("btnGenerate"); btn.disabled = true; st.className = "status";
   const words = Math.round(f.halaman * 230);
-  const base = `Kamu menulis makalah mahasiswa Indonesia gaya ${f.gaya} berjudul "${f.judul}" untuk mata kuliah ${f.matkul || "terkait"}. Target total sekitar ${words} kata. Bahasa Indonesia akademik yang natural, tidak kaku, tanpa tanda em dash. Jangan mengarang ayat, hadis, data, DOI, atau sumber. Sitasi hanya dari referensi berikut, tandai dengan penanda [^nomor] sesuai nomor referensi, contoh [^1].\nReferensi:\n${refPromptList()}\n`;
+  const dalilInstruksi = f.dalil ? `
+WAJIB sertakan dalil ayat Al-Quran dan hadis yang relevan dengan judul:
+- Di BAB I bagian Latar Belakang sisipkan minimal 1 ayat dan 1 hadis. Di BAB II sisipkan minimal 1 ayat dan 1 hadis lain yang menguatkan pembahasan, jangan mengulang dalil yang sama persis.
+- Format ayat persis seperti ini, blok Arab di baris tersendiri:
+[AYAT]
+teks Arab ayat
+[/AYAT]
+Artinya: "terjemahan Bahasa Indonesia ayat tersebut." (QS. Nama Surah [nomor surah]: nomor ayat)[^dalil:QS. Nama Surah [nomor surah]: nomor ayat]
+- Format hadis persis seperti ini:
+[HADIS]
+teks Arab hadis
+[/HADIS]
+Artinya: "terjemahan Bahasa Indonesia hadis tersebut." (HR. Nama Perawi, no. nomor hadis)[^dalil:HR. Nama Perawi no. nomor hadis]
+- Setelah kutipan, jelaskan kaitan dalil itu dengan judul makalah dalam 2 sampai 4 kalimat, jangan hanya menempel kutipan.
+- Hanya pakai ayat dan hadis asli yang umum dikenal dan kamu yakini teks serta sumbernya. DILARANG mengarang teks Arab, nomor surah, nomor ayat, perawi, atau nomor hadis. Bila ragu nomor hadisnya, tulis perawinya saja tanpa nomor, contoh (HR. Muslim)[^dalil:HR. Muslim]. Bila ragu teks Arab hadisnya, lewati blok [HADIS] dan tulis terjemahannya saja dengan sumber perawinya.
+- Penanda [^dalil:...] wajib ditulis persis seperti format di atas supaya menjadi catatan kaki di Word. Jangan menulis penanda dalil untuk sumber lain.` : `
+Jangan menyisipkan ayat Al-Quran atau hadis, user mematikan pilihan dalil.`;
+  const sitasiInstruksi = {
+    footnote: "Gaya sitasi Footnote: sitasi referensi menjadi catatan kaki biasa di Word.",
+    turabian: "Gaya sitasi Turabian: sitasi referensi menjadi catatan kaki Turabian dan bibliografi Turabian di Word.",
+    apa: "Gaya sitasi APA: sitasi referensi tampil dalam teks berbentuk (penulis, tahun) dan daftar pustaka APA di Word.",
+    bodynote: "Gaya sitasi Bodynote: sitasi referensi tampil dalam teks berbentuk (penulis tahun: halaman) tanpa catatan kaki di Word."
+  }[f.sitasi] + " Apa pun gayanya, kamu tetap menandai sitasi referensi dengan penanda [^nomor] sesuai nomor referensi, contoh [^1], atau [^1:23] bila halaman kutipannya diketahui dari ringkasan referensi. Sistem yang mengubah penanda itu menjadi bentuk gaya sitasi terpilih, jadi jangan menulis sitasi dalam teks atau catatan kaki sendiri.";
+  const base = `Kamu menulis makalah mahasiswa Indonesia gaya ${f.gaya} berjudul "${f.judul}" untuk mata kuliah ${f.matkul || "terkait"}. Target total sekitar ${words} kata. Bahasa Indonesia akademik yang natural, tidak kaku, tanpa tanda em dash. Jangan mengarang ayat, hadis, data, DOI, atau sumber. Sitasi referensi hanya dari daftar berikut. ${sitasiInstruksi}${dalilInstruksi}\nReferensi:\n${refPromptList()}\n`;
   const plan = [
     ["Kata Pengantar", "Tulis kata pengantar 4 sampai 5 paragraf: puji syukur, alasan judul dipilih, terima kasih kepada dosen pengampu " + (f.dosen || "") + " dan pihak terkait, kesadaran kekurangan, harapan bermanfaat. Akhiri dengan kota dan tahun: " + f.kota + ", " + f.tahun + ". Tanpa penanda sitasi."],
-    ["BAB I Pendahuluan", "Tulis BAB I dengan subbab A. Latar Belakang, B. Rumusan Masalah (3 pertanyaan), C. Tujuan Penulisan, D. Manfaat Penulisan. Sekitar " + Math.round(words * 0.22) + " kata. Pakai sitasi penanda dari referensi bila relevan."],
-    ["BAB II Pembahasan", "Tulis BAB II pembahasan utama dengan 3 subbab A, B, C yang runtut menjawab rumusan masalah. Sekitar " + Math.round(words * 0.58) + " kata. Sisipkan sitasi penanda dari referensi secara wajar di beberapa paragraf."],
+    ["BAB I Pendahuluan", "Tulis BAB I dengan subbab A. Latar Belakang, B. Rumusan Masalah (3 pertanyaan), C. Tujuan Penulisan, D. Manfaat Penulisan. Sekitar " + Math.round(words * 0.22) + " kata. Pakai sitasi penanda dari referensi bila relevan." + (f.dalil ? " Di Latar Belakang wajib sisipkan minimal 1 ayat dan 1 hadis relevan dengan format blok [AYAT] dan [HADIS] beserta terjemahan, sumber, dan penanda [^dalil:...] seperti instruksi." : "")],
+    ["BAB II Pembahasan", "Tulis BAB II pembahasan utama dengan 3 subbab A, B, C yang runtut menjawab rumusan masalah. Sekitar " + Math.round(words * 0.58) + " kata. Sisipkan sitasi penanda dari referensi secara wajar di beberapa paragraf." + (f.dalil ? " Wajib sisipkan minimal 1 ayat dan 1 hadis lain yang menguatkan pembahasan dengan format blok [AYAT] dan [HADIS] beserta terjemahan, sumber, penjelasan kaitannya, dan penanda [^dalil:...] seperti instruksi." : "")],
     ["BAB III Penutup", "Tulis BAB III dengan subbab A. Kesimpulan dan B. Saran. Sekitar " + Math.round(words * 0.14) + " kata."]
   ];
   sections = []; renderOutput();
@@ -227,8 +330,7 @@ $("btnGenerate").addEventListener("click", async () => {
       const isi = await gemini(base + instruksi + "\nTulis isi saja, mulai langsung dari subbab atau paragraf pertama, jangan ulang judul bab.", 8192);
       sections.push({ judul, isi }); renderOutput();
     }
-    const refs = chosenRefs();
-    sections.push({ judul: "Daftar Pustaka", isi: refs.length ? refs.map(refLabel).sort().join("\n") : "Belum ada referensi terpilih." });
+    sections.push({ judul: "Daftar Pustaka", isi: buildPustakaText(chosenRefs(), dalilSources(sections), f.sitasi, f.dalil) });
     renderOutput();
     st.textContent = "Makalah selesai ditulis. Periksa isinya, bisa diedit langsung di kotak teks, lalu tekan Unduh Word.";
   } catch (e) { st.textContent = e.message; st.className = "status error"; }
@@ -265,22 +367,44 @@ function zipStore(files) { // files: [{name, data:Uint8Array}]
 }
 const X = s => esc(s);
 function run(text, o = {}) {
+  if (o.arab) {
+    const size = o.size || 14;
+    return `<w:r><w:rPr><w:rFonts w:ascii="Traditional Arabic" w:hAnsi="Traditional Arabic" w:cs="Traditional Arabic"/><w:sz w:val="${size * 2}"/><w:szCs w:val="${size * 2}"/><w:rtl/></w:rPr><w:t xml:space="preserve">${X(text)}</w:t></w:r>`;
+  }
   const pr = `<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="${(o.size || 12) * 2}"/>${o.bold ? "<w:b/>" : ""}${o.italic ? "<w:i/>" : ""}${o.caps ? "<w:caps/>" : ""}</w:rPr>`;
   return `<w:r>${pr}<w:t xml:space="preserve">${X(text)}</w:t></w:r>`;
 }
 function para(content, o = {}) {
-  const jc = o.align || "both";
+  const jc = o.rtl ? "right" : (o.align || "both");
   const spacing = o.single ? `<w:spacing w:line="240" w:lineRule="auto" w:after="${o.after ?? 0}"/>` : `<w:spacing w:line="360" w:lineRule="auto" w:after="${o.after ?? 120}"/>`;
   const ind = o.indent ? `<w:ind w:firstLine="720"/>` : "";
-  return `<w:p><w:pPr><w:jc w:val="${jc}"/>${spacing}${ind}</w:pPr>${content}</w:p>`;
+  const bidi = o.rtl ? "<w:bidi/>" : "";
+  return `<w:p><w:pPr>${bidi}<w:jc w:val="${jc}"/>${spacing}${ind}</w:pPr>${content}</w:p>`;
 }
-function bodyPara(text, footnoteIds) {
-  // penanda [^n] menjadi catatan kaki
-  let out = ""; let last = 0; const re = /\[\^(\d+)\]/g; let m;
+function arabPara(text) {
+  return para(run(text, { arab: true, size: 14 }), { rtl: true, after: 120 });
+}
+function isArabicText(text) {
+  const arab = (text.match(/[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/g) || []).length;
+  const latin = (text.match(/[A-Za-z]/g) || []).length;
+  return arab > 10 && arab > latin;
+}
+function bodyPara(text, ctx) {
+  // Penanda [^n] / [^n:halaman] referensi dan [^dalil:sumber] ayat/hadis.
+  // Footnote/Turabian: menjadi catatan kaki. APA/bodynote: sitasi dalam teks, dalil cukup sumber
+  // yang sudah tertulis di kalimat sebelum penanda, jadi penandanya tidak dicetak lagi.
+  const { gaya, refs, footnoteIds, dalilIds } = ctx;
+  let out = ""; let last = 0;
+  const re = /\[\^(?:(\d+)(?::([^\]]+))?\]|dalil:([^\n]+?)\](?=\s|$))/g; let m;
   while ((m = re.exec(text))) {
     out += run(text.slice(last, m.index));
-    const n = Number(m[1]);
-    if (footnoteIds[n]) out += `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="24"/><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${footnoteIds[n]}"/></w:r>`;
+    if (gayaCatatanKaki(gaya)) {
+      const id = m[1] ? footnoteIds[Number(m[1])] : (dalilIds || {})[m[3].trim()];
+      if (id) out += `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="24"/><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${id}"/></w:r>`;
+    } else if (m[1]) {
+      const r = refs[Number(m[1]) - 1];
+      if (r) out += run(" " + sitasiDalamTeks(r, gaya, m[2]));
+    }
     last = m.index + m[0].length;
   }
   out += run(text.slice(last));
@@ -289,6 +413,10 @@ function bodyPara(text, footnoteIds) {
 function buildDocx(f, secs, refs, logo) {
   const enc = new TextEncoder();
   const footnoteIds = {}; refs.forEach((r, i) => footnoteIds[i + 1] = i + 1);
+  const dalilList = dalilSources(secs);
+  const dalilIds = {}; dalilList.forEach((s, i) => dalilIds[s] = refs.length + i + 1);
+  const gaya = f.sitasi || "footnote";
+  const ctx = { gaya, refs, footnoteIds, dalilIds };
   const sectPr = (footer) => `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1701" w:right="1701" w:bottom="1701" w:left="2268" w:header="720" w:footer="720"/>${footer ? '<w:footerReference w:type="default" r:id="rIdFooter"/>' : ""}</w:sectPr>`;
   let body = "";
   // Sampul
@@ -317,17 +445,30 @@ function buildDocx(f, secs, refs, logo) {
   secs.forEach((s, idx) => {
     if (idx > 0) body += `<w:p><w:r><w:br w:type="page"/></w:r></w:p>`;
     body += para(run(s.judul.toUpperCase(), { bold: true }), { align: "center", after: 240 });
-    s.isi.split(/\n\s*\n|\n/).map(t => t.trim()).filter(Boolean).forEach(t => {
-      if (/^[A-Z]\.\s/.test(t) && t.length < 90) body += para(run(t, { bold: true }), { align: "left", after: 60 });
+    // Daftar pustaka selalu disusun ulang sesuai gaya sitasi terpilih
+    const isi = s.judul === "Daftar Pustaka" && (refs.length || dalilList.length)
+      ? buildPustakaText(refs, dalilList, gaya, dalilList.length > 0) : s.isi;
+    let inDalil = false;
+    isi.split(/\n\s*\n|\n/).map(t => t.trim()).filter(Boolean).forEach(t => {
+      if (/^\[(AYAT|HADIS)\]$/.test(t)) { inDalil = true; return; }
+      if (/^\[\/(AYAT|HADIS)\]$/.test(t)) { inDalil = false; return; }
+      // Blok dalil, atau baris yang didominasi huruf Arab, tampil kanan ke kiri
+      const blok = t.match(/^\[(AYAT|HADIS)\]\s*([\s\S]*?)\s*\[\/\1\]$/);
+      if (blok) body += arabPara(blok[2].trim());
+      else if (inDalil || isArabicText(t)) body += arabPara(t);
+      else if (/^[A-Z]\.\s/.test(t) && t.length < 90) body += para(run(t, { bold: true }), { align: "left", after: 60 });
       else if (s.judul === "Daftar Pustaka") body += para(run(t), { align: "left", single: true, after: 120 });
-      else body += bodyPara(t, footnoteIds);
+      else body += bodyPara(t, ctx);
     });
   });
   body += sectPr(true);
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}</w:body></w:document>`;
   const footnotesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
     `<w:footnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
-    refs.map((r, i) => `<w:footnote w:id="${i + 1}"><w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>${run(refLabel(r), { size: 10 })}</w:p></w:footnote>`).join("") + `</w:footnotes>`;
+    (gayaCatatanKaki(gaya)
+      ? refs.map((r, i) => `<w:footnote w:id="${i + 1}"><w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>${run(formatCatatanKaki(r, gaya), { size: 10 })}</w:p></w:footnote>`).join("") +
+        dalilList.map((s, i) => `<w:footnote w:id="${refs.length + i + 1}"><w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>${run((/^QS\./i.test(s) ? "Al-Qur'an, " : "") + s + ".", { size: 10 })}</w:p></w:footnote>`).join("")
+      : "") + `</w:footnotes>`;
   const footerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="24"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
   const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
@@ -361,4 +502,4 @@ $("btnDocx").addEventListener("click", () => {
   st.className = "status"; st.textContent = "File Word diunduh. Buka di Microsoft Word atau WPS untuk memeriksa sampul dan catatan kakinya.";
 });
 renderCover(); renderRefs();
-if (typeof module !== "undefined") module.exports = { buildDocx, zipStore, crc32, refLabel };
+if (typeof module !== "undefined") module.exports = { buildDocx, zipStore, crc32, refLabel, dalilSources, isArabicText };
