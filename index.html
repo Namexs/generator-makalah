@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generator Makalah</title>
+<meta name="description" content="Susun makalah format kampus, cari referensi jurnal, lalu unduh sebagai Word.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%23145c46'/%3E%3Ctext x='50' y='68' font-size='58' text-anchor='middle' fill='white' font-family='Georgia'%3EM%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">M</span><div><strong>Generator Makalah</strong><small>Susun, sitasi, unduh Word</small></div></div>
+  <button class="btn ghost" id="btnSettings" type="button">Kunci API</button>
+</header>
+
+<main>
+<section class="panel" id="settingsPanel" hidden>
+  <h2>Kunci API Gemini</h2>
+  <p class="hint">Fitur AI memakai kunci API Gemini milikmu sendiri. Kunci hanya disimpan di browser HP ini, tidak dikirim ke server lain selain Google saat menulis makalah.</p>
+  <ol class="steps">
+    <li>Buka <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>, login dengan akun Google.</li>
+    <li>Tekan <b>Create API key</b>, salin kuncinya.</li>
+    <li>Tempel di bawah ini, lalu tekan Simpan kunci.</li>
+  </ol>
+  <label>Kunci API Gemini
+    <input type="password" id="apiKey" placeholder="Tempel kunci API di sini" autocomplete="off">
+  </label>
+  <label>Model
+    <select id="model">
+      <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+      <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
+      <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+    </select>
+  </label>
+  <div class="row">
+    <button class="btn primary" id="saveKey" type="button">Simpan kunci</button>
+    <button class="btn" id="testKey" type="button">Tes kunci</button>
+    <button class="btn danger" id="clearKey" type="button">Hapus kunci</button>
+  </div>
+  <p class="status" id="keyStatus"></p>
+</section>
+
+<section class="panel">
+  <h2>Data makalah</h2>
+  <div class="grid">
+    <label class="wide">Judul makalah<input id="judul" placeholder="Contoh: Memakmurkan Masjid"></label>
+    <label>Mata kuliah<input id="matkul" placeholder="Contoh: Tafsir 3"></label>
+    <label>Dosen pengampu<input id="dosen" placeholder="Nama dosen beserta gelar"></label>
+    <label class="wide">Nama penyusun, satu nama per baris<textarea id="penyusun" rows="3" placeholder="Nama pertama&#10;Nama kedua"></textarea></label>
+    <label>NIM<input id="nim" placeholder="Nomor induk mahasiswa"></label>
+    <label>Target halaman<input id="halaman" type="number" min="5" max="30" value="12"></label>
+    <label>Gaya penulisan
+      <select id="gaya"><option value="PAI">PAI</option><option value="akademik umum">Akademik umum</option></select>
+    </label>
+    <label>Fakultas<input id="fakultas" value="Fakultas Tarbiyah dan Keguruan"></label>
+    <label>Program studi<input id="prodi" value="Pendidikan Agama Islam"></label>
+    <label>Institusi<input id="institusi" value="Institut Madani Nusantara Sukabumi"></label>
+    <label>Kota<input id="kota" value="Kota Sukabumi"></label>
+    <label>Tahun<input id="tahun" type="number" value="2026"></label>
+    <label class="wide">Alamat instansi<input id="alamat" value="jln.lio balandongan sirnagalih, jln.Begeg No.47, cikondang, kec. Citamiang"></label>
+    <label>Telp./Fax.<input id="telepon" value="(0266) 225464"></label>
+    <label>Website<input id="website" value="https://www.im.ac.id"></label>
+    <label class="wide">Email instansi<input id="email" value="nusantarainstitutmadani@gmail.com"></label>
+  </div>
+  <div class="logo-box">
+    <div>
+      <b>Logo instansi untuk sampul</b>
+      <p class="hint">Pilih gambar logo dari HP. Logo tampil besar di tengah sampul dan ikut masuk ke Word.</p>
+      <div class="row">
+        <label class="btn file-btn">Insert logo instansi<input type="file" id="logoInput" accept="image/*" hidden></label>
+        <button class="btn" id="removeLogo" type="button" hidden>Hapus logo</button>
+      </div>
+    </div>
+    <img id="logoThumb" alt="Pratinjau logo instansi" hidden>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Pratinjau sampul</h2>
+  <div class="cover" id="coverPreview"></div>
+</section>
+
+<section class="panel">
+  <h2>Referensi</h2>
+  <p class="hint">Cari artikel jurnal terbuka, upload PDF artikel, skripsi, atau buku, atau tambah manual. Referensi yang dicentang dipakai AI sebagai sitasi catatan kaki dan daftar pustaka.</p>
+
+  <h3>Cari jurnal</h3>
+  <div class="row search-row">
+    <input id="searchQuery" placeholder="Kata kunci, contoh: memakmurkan masjid">
+    <button class="btn primary" id="btnSearch" type="button">Cari jurnal</button>
+  </div>
+  <p class="hint">Pencarian lewat basis data jurnal terbuka Crossref dan DOAJ. Hasilnya sumber asli lengkap dengan DOI atau URL bila ada.</p>
+  <p class="status" id="searchStatus"></p>
+  <div id="searchResults"></div>
+
+  <h3>Upload PDF referensi</h3>
+  <label class="btn file-btn">Upload PDF artikel, skripsi, atau buku<input type="file" id="pdfInput" accept="application/pdf" hidden></label>
+  <p class="status" id="pdfStatus"></p>
+
+  <h3>Tambah manual</h3>
+  <div class="grid">
+    <label>Jenis
+      <select id="refJenis"><option>Artikel</option><option>Skripsi</option><option>Buku</option></select>
+    </label>
+    <label>Penulis<input id="refPenulis" placeholder="Nama penulis"></label>
+    <label class="wide">Judul<input id="refJudul" placeholder="Judul artikel, skripsi, atau buku"></label>
+    <label>Tahun<input id="refTahun" type="number" placeholder="2024"></label>
+    <label>Jurnal, penerbit, atau universitas<input id="refSumber" placeholder="Nama jurnal atau penerbit"></label>
+    <label class="wide">DOI atau URL<input id="refUrl" placeholder="https://doi.org/..."></label>
+  </div>
+  <button class="btn" id="addRef" type="button">Tambah referensi</button>
+
+  <h3>Referensi terpilih</h3>
+  <div id="refList"><p class="hint">Belum ada referensi. Cari jurnal atau tambah manual dulu.</p></div>
+</section>
+
+<section class="panel">
+  <h2>Tulis makalah</h2>
+  <p class="hint">AI menulis bagian demi bagian: kata pengantar, BAB I, BAB II, BAB III, lalu daftar pustaka disusun dari referensi terpilih.</p>
+  <div class="row">
+    <button class="btn primary big" id="btnGenerate" type="button">Tulis makalah dengan AI</button>
+    <button class="btn big" id="btnDocx" type="button">Unduh Word</button>
+  </div>
+  <p class="status" id="genStatus"></p>
+  <div id="output"></div>
+</section>
+
+<footer><p>Generator Makalah. Periksa lagi isi, sitasi, dan daftar pustaka sebelum dikumpulkan.</p></footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
